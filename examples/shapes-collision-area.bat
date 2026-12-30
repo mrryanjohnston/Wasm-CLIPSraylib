@@ -133,6 +133,9 @@
 	?w <- (window-should-close FALSE)
 	=>
 	(retract ?unpause ?w)
+	; No frame ends while paused, so nothing polls the input: without this the
+	; press that paused would still read as pressed, and unpause straight away.
+	(raylib-poll-input-events)
 	(assert
 		(window-should-close (raylib-window-should-close))
 		(unpause (raylib-is-key-pressed KEY_SPACE))))

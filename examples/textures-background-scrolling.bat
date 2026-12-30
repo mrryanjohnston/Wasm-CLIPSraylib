@@ -32,7 +32,7 @@
 	?w <- (window-should-close FALSE)
 	=>
 	(raylib-begin-drawing)
-		(raylib-clear-background (raylib-get-color (hex-string-to-int "0x052c46ff")))
+		(raylib-clear-background (raylib-get-color (raylib-hex-string-to-int "0x052c46ff")))
 
 		(raylib-draw-texture-ex ?bid ?bw ?bh ?bm ?bf ?bposition 20 0.0 2.0 WHITE)
 		(raylib-draw-texture-ex ?bid ?bw ?bh ?bm ?bf (+ (* 2 ?bw) ?bposition) 20 0.0 2.0 WHITE)

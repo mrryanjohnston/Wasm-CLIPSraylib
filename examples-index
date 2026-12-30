@@ -10,3 +10,11 @@ textures-fog-of-war
 textures-sprite-anim
 textures-multiple-sprite-anim
 textures-background-scrolling
+shaders-ascii-rendering
+shaders-eratosthenes-sieve
+shaders-julia-set
+shaders-mandelbrot-set
+shaders-palette-switch
+shaders-rounded-rectangle
+shaders-texture-outline
+shaders-texture-waves

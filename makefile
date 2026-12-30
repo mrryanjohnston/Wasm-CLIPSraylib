@@ -10,7 +10,22 @@ PAGE   = tour-of-clipsraylib.html
 RAYLIB_REPO      = https://github.com/raysan5/raylib.git
 RAYLIB_REF       = 1893226cb79506a7cad3658e76a11d9133dbeba0
 CLIPSRAYLIB_REPO = https://github.com/mrryanjohnston/CLIPSraylib.git
-CLIPSRAYLIB_REF  = cafcf5572bc9d20d5240440efc4f0dcaa9017f96
+CLIPSRAYLIB_REF  = dfa3dc71333b5c143c04a5d7aba578c095ca65e1
+
+# CLIPSraylib does not carry the CLIPS core; its makefile fetches the release
+# tarball (checked against the published SHA-256) into vendor/clips-source.
+# The wasm is built in a copy of that tree, beside the one CLIPSraylib's own
+# desktop build uses, so neither mixes its objects into the other's.
+CLIPS_VERSION = 6.4.2
+CLIPS_SRC     = CLIPSraylib/vendor/clips-source/$(CLIPS_VERSION)
+CLIPS_BUILD   = CLIPSraylib/vendor/clips-build/web-$(CLIPS_VERSION)
+GLUE_SOURCES  = userfunctions.c raylib_glue.c raylib_glue.h raylib_standalone.c raygui.h
+
+# raylib and the CLIPS core both export GetFileName. CLIPSraylib leaves CLIPS
+# alone and compiles the raylib side (raylib, and its own raylib_glue.c) with
+# the name prefixed. This is RAYLIB_RENAMES in CLIPSraylib's makefile.
+RAYLIB_RENAMES      = GetFileName
+RAYLIB_RENAME_FLAGS = $(foreach name,$(RAYLIB_RENAMES),-D$(name)=Raylib$(name))
 
 EMSDK_VERSION = $(shell cat .emscripten-version)
 EMCC_VERSION  = $(shell $(CC) --version 2>/dev/null | head -1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
@@ -47,29 +62,33 @@ emsdk:
 	$$EMSDK/emsdk activate $(EMSDK_VERSION)
 	@echo "now run: source $$EMSDK/emsdk_env.sh"
 
-raylib/src/libraylib.web.a: | check-emcc
+# Depends on this makefile because it holds the pin and the rename flags.
+raylib/src/libraylib.web.a: makefile | check-emcc
 	[ -d "raylib" ] || git clone $(RAYLIB_REPO) raylib
 	git -C raylib rev-parse --verify --quiet $(RAYLIB_REF)^{commit} >/dev/null \
 		|| git -C raylib fetch --quiet origin
 	git -C raylib checkout --quiet --detach $(RAYLIB_REF)
-	$(MAKE) -C raylib/src PLATFORM=PLATFORM_WEB -B
+	$(MAKE) -C raylib/src PLATFORM=PLATFORM_WEB CUSTOM_CFLAGS="$(RAYLIB_RENAME_FLAGS)" -B
 
 # Leaves clipsraylib (the emscripten glue), clipsraylib.wasm and the example
 # textures in this directory; build.sh copies all three into assets/.
-$(TARGET): raylib/src/libraylib.web.a makefile.CLIPS | check-emcc
+$(TARGET): raylib/src/libraylib.web.a makefile makefile.CLIPS | check-emcc
 	[ -d "CLIPSraylib" ] || git clone $(CLIPSRAYLIB_REPO) CLIPSraylib
 	git -C CLIPSraylib rev-parse --verify --quiet $(CLIPSRAYLIB_REF)^{commit} >/dev/null \
 		|| git -C CLIPSraylib fetch --quiet origin
 	git -C CLIPSraylib checkout --quiet --detach $(CLIPSRAYLIB_REF)
-	cp makefile.CLIPS CLIPSraylib/src/makefile
-	$(MAKE) -C CLIPSraylib/src -sEXPORTED_FUNCTIONS=_CreateEnvironment,_BatchStar,_Clear,_Reset
-	cp CLIPSraylib/clipsraylib .
-	cp CLIPSraylib/clipsraylib.wasm .
-	cp CLIPSraylib/examples/*.png .
+	$(MAKE) -C CLIPSraylib clips-source CLIPS_VERSION=$(CLIPS_VERSION)
+	mkdir -p $(CLIPS_BUILD)
+	cp -Rp $(CLIPS_SRC)/. $(CLIPS_BUILD)/
+	cd CLIPSraylib && cp -p $(GLUE_SOURCES) $(CURDIR)/$(CLIPS_BUILD)/
+	cp makefile.CLIPS $(CLIPS_BUILD)/makefile
+	$(MAKE) -C $(CLIPS_BUILD) BINARY="$(CURDIR)/$(TARGET)" \
+		RAYLIB_SRC="$(CURDIR)/raylib/src" RAYLIB_GLUE_CFLAGS="$(RAYLIB_RENAME_FLAGS)"
+	cp CLIPSraylib/examples/*.png CLIPSraylib/examples/resources/*.png .
 
 clean:
 	$(MAKE) clean -C raylib/src
-	$(MAKE) clean -C CLIPSraylib/src
-	rm -f raylib/src/libraylib.web.a CLIPSraylib/clipsraylib CLIPSraylib/clipsraylib.wasm
+	rm -rf $(CLIPS_BUILD)
+	rm -f raylib/src/libraylib.web.a
 	rm -f $(TARGET) clipsraylib.wasm *.png $(PAGE) $(PAGE).tmp
 	rm -rf assets
